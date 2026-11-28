@@ -59,6 +59,7 @@ textarea{width:100%;min-height:130px;font:inherit;padding:12px;border:1px solid 
 <div class="top">
  <div class="bar"><input type="search" id="q" placeholder="Search a name" autocomplete="off" aria-label="Search guests"><span class="count" id="cnt"></span></div>
  <div class="prog"><i id="pb"></i></div>
+ <div class="note" id="sync" aria-live="polite" style="margin-top:6px">Connecting...</div>
  <div class="tabs" id="tabs">
   <button class="tab" data-f="todo" aria-pressed="true">To send</button>
   <button class="tab" data-f="sent" aria-pressed="false">Sent</button>
@@ -126,7 +127,7 @@ $('list').addEventListener('click',function(e){
  else if(act==='copynum'){copy(g.phone||g.email,g.phone?'Number copied.':'Email copied.')}
  else if(act==='copymsg'){copy(finalText(g),'Message copied.')}
  else if(act==='restore'){delete S.msgs[id];save();render()}
- else if(act==='mark'){if(S.sent[id])delete S.sent[id];else S.sent[id]=true;save();open=-1;render()}
+ else if(act==='mark'){if(S.sent[id])delete S.sent[id];else S.sent[id]=true;save();push(id,!!S.sent[id]);open=-1;render()}
 });
 $('list').addEventListener('input',function(e){
  if(e.target.id!=='ta')return;var li=e.target.closest('.row');S.msgs[+li.dataset.id]=e.target.value;save();
@@ -138,14 +139,25 @@ $('lk').addEventListener('change',function(e){S.link=e.target.checked;save();ren
 var armed=false;
 $('reset').addEventListener('click',function(){
  if(!armed){armed=true;$('reset').textContent='Tap again to clear all Sent marks';setTimeout(function(){armed=false;$('reset').textContent='Clear all Sent marks'},4000);return}
- S.sent={};save();armed=false;$('reset').textContent='Clear all Sent marks';$('resetnote').textContent='Cleared.';render()
+ S.sent={};save();pushClear();armed=false;$('reset').textContent='Clear all Sent marks';$('resetnote').textContent='Cleared.';render()
 });
+
+var SB='https://jxnrjmqwqoixxcwdpdzt.supabase.co/rest/v1/thanks',SBK='sb_publishable_9PFYfjL1A8eyHXmRROI3PQ_ZK2Cevmu';
+function H(x){var h={'apikey':SBK,'Content-Type':'application/json'};for(var k in x)h[k]=x[k];return h}
+async function pull(){try{var r=await fetch(SB+'?select=guest_id',{headers:H()});if(!r.ok)throw 0;var rows=await r.json();var m={};rows.forEach(function(x){m[x.guest_id]=true});
+ var changed=JSON.stringify(Object.keys(m).sort())!==JSON.stringify(Object.keys(S.sent).sort());
+ S.sent=m;save();$('sync').textContent='Shared list is up to date. Marks show on every phone.';
+ var a=document.activeElement;if(changed&&!(a&&a.id==='ta'))render();else if(changed)render0()}catch(e){$('sync').textContent='Offline. Marks are saved on this phone only until it reconnects.'}}
+function render0(){var sentN=G.filter(function(g){return S.sent[g.id]}).length;$('cnt').textContent=sentN+' of '+G.length+' sent';$('pb').style.width=(sentN/G.length*100)+'%'}
+async function push(id,on){try{var r=on?await fetch(SB,{method:'POST',headers:H({'Prefer':'resolution=merge-duplicates'}),body:JSON.stringify({guest_id:id,sent:true})}):await fetch(SB+'?guest_id=eq.'+id,{method:'DELETE',headers:H()});if(!r.ok)throw 0;$('sync').textContent='Shared list is up to date. Marks show on every phone.'}catch(e){$('sync').textContent='Could not reach the shared list. Tap the button again in a moment.'}}
+async function pushClear(){try{await fetch(SB+'?guest_id=gte.0',{method:'DELETE',headers:H()})}catch(e){}}
+var pollT=null;function startSync(){pull();if(!pollT){pollT=setInterval(pull,8000);document.addEventListener('visibilitychange',function(){if(!document.hidden)pull()})}}
 var LK='ty-sender-list-v1';
 async function dec(pass){var raw=Uint8Array.from(atob(BLOB),function(c){return c.charCodeAt(0)});var salt=raw.slice(0,16),iv=raw.slice(16,28),ct=raw.slice(28);
  var km=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey']);
  var key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:salt,iterations:200000,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['decrypt']);
  var pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:iv},key,ct);return JSON.parse(new TextDecoder().decode(pt))}
-function start(list){G=list;$('lock').hidden=true;$('app').hidden=false;render()}
+function start(list){G=list;$('lock').hidden=true;$('app').hidden=false;render();startSync()}
 (function(){var saved=null;try{saved=localStorage.getItem(LK)}catch(e){}
  if(saved){try{start(JSON.parse(saved));return}catch(e){}}
  $('lock').hidden=false})();

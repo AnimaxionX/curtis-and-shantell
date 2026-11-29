@@ -103,7 +103,7 @@ function render(){
    +'<textarea id="ta" aria-label="Message to '+esc(g.party)+'">'+esc(msgOf(g))+'</textarea>'
    +'<div class="note">'+'Text only. Attach the card picture yourself.'+(S.msgs[g.id]!==undefined?' <a href="#" data-act="restore">Use the standard message</a>':'')+'</div>'
    +'<div class="btns">'+(href?'<a class="btn main" data-act="sms" href="'+href+'">'+'Open in Messages'+'</a>':'')
-   +'<button class="btn" data-act="copymsg">Copy message</button>'
+   +(VOK&&navigator.canShare?'<button class="btn main" data-act="video">Send with video</button>':'')+'<button class="btn" data-act="copymsg">Copy message</button>'
    +'<button class="btn'+(sent?' done':'')+'" data-act="mark">'+(sent?'Marked sent (tap to undo)':'I sent it')+'</button></div>'
    +'<div class="note" id="fb" aria-live="polite"></div></div>';
   }
@@ -125,6 +125,7 @@ $('list').addEventListener('click',function(e){
  if(act==='toggle'){open=open===id?-1:id;render();if(open===id){var ta=$('ta');if(ta&&ta.scrollIntoView)ta.scrollIntoView({block:'nearest'})}}
  else if(act==='copynum'){copy(g.phone,'Number copied.')}
  else if(act==='copymsg'){copy(finalText(g),'Message copied.')}
+ else if(act==='video'){shareVideo(g)}
  else if(act==='restore'){delete S.msgs[id];save();render()}
  else if(act==='mark'){if(S.sent[id])delete S.sent[id];else S.sent[id]=true;save();push(id,!!S.sent[id]);open=-1;render()}
 });
@@ -135,6 +136,16 @@ $('list').addEventListener('input',function(e){
 $('q').addEventListener('input',function(e){term=e.target.value.trim().toLowerCase();render()});
 $('tabs').addEventListener('click',function(e){var b=e.target.closest('.tab');if(!b)return;filter=b.dataset.f;open=-1;render()});
 $('lk').addEventListener('change',function(e){S.link=e.target.checked;save();render()});
+var VOK=false;
+fetch('card.mp4',{method:'HEAD'}).then(function(r){if(r.ok){VOK=true;render()}}).catch(function(){});
+function shareVideo(g){
+ fb('Loading the video...');
+ fetch('card.mp4').then(function(r){return r.blob()}).then(function(b){
+  var f=new File([b],'Thank_You_Curtis_and_Shantell.mp4',{type:'video/mp4'});
+  if(!navigator.canShare({files:[f]})){fb('This phone cannot share the video from here. Use Open in Messages and attach it.');return}
+  return navigator.share({files:[f],text:finalText(g)}).then(function(){fb('Pick Messages, then choose '+g.party+'. Tap I sent it when done.')})
+ }).catch(function(e){if(e&&e.name==='AbortError'){fb('')}else{fb('Could not open sharing. Use Open in Messages and attach the video.')}})
+}
 var armed=false;
 $('reset').addEventListener('click',function(){
  if(!armed){armed=true;$('reset').textContent='Tap again to clear all Sent marks';setTimeout(function(){armed=false;$('reset').textContent='Clear all Sent marks'},4000);return}

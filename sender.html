@@ -137,10 +137,10 @@ $('q').addEventListener('input',function(e){term=e.target.value.trim().toLowerCa
 $('tabs').addEventListener('click',function(e){var b=e.target.closest('.tab');if(!b)return;filter=b.dataset.f;open=-1;render()});
 $('lk').addEventListener('change',function(e){S.link=e.target.checked;save();render()});
 var VOK=false;
-fetch('card.mp4',{method:'HEAD'}).then(function(r){if(r.ok){VOK=true;render()}}).catch(function(){});
+fetch('Thank_You_Card_Phone.mp4',{method:'HEAD'}).then(function(r){if(r.ok){VOK=true;render()}}).catch(function(){});
 function shareVideo(g){
  fb('Loading the video...');
- fetch('card.mp4').then(function(r){return r.blob()}).then(function(b){
+ fetch('Thank_You_Card_Phone.mp4').then(function(r){return r.blob()}).then(function(b){
   var f=new File([b],'Thank_You_Curtis_and_Shantell.mp4',{type:'video/mp4'});
   if(!navigator.canShare({files:[f]})){fb('This phone cannot share the video from here. Use Open in Messages and attach it.');return}
   return navigator.share({files:[f],text:finalText(g)}).then(function(){fb('Pick Messages, then choose '+g.party+'. Tap I sent it when done.')})

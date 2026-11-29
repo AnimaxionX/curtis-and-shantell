@@ -103,7 +103,7 @@ function render(){
    +'<textarea id="ta" aria-label="Message to '+esc(g.party)+'">'+esc(msgOf(g))+'</textarea>'
    +'<div class="note">'+'Text only. Attach the card picture yourself.'+(S.msgs[g.id]!==undefined?' <a href="#" data-act="restore">Use the standard message</a>':'')+'</div>'
    +'<div class="btns">'+(href?'<a class="btn main" data-act="sms" href="'+href+'">'+'Open in Messages'+'</a>':'')
-   +(VOK&&navigator.canShare?'<button class="btn main" data-act="video">Send with video</button>':'')+'<button class="btn" data-act="copymsg">Copy message</button>'
+   +(VOK?'<button class="btn main" data-act="video">Send with video</button>':'')+'<button class="btn" data-act="copymsg">Copy message</button>'
    +'<button class="btn'+(sent?' done':'')+'" data-act="mark">'+(sent?'Marked sent (tap to undo)':'I sent it')+'</button></div>'
    +'<div class="note" id="fb" aria-live="polite"></div></div>';
   }
@@ -136,15 +136,110 @@ $('list').addEventListener('input',function(e){
 $('q').addEventListener('input',function(e){term=e.target.value.trim().toLowerCase();render()});
 $('tabs').addEventListener('click',function(e){var b=e.target.closest('.tab');if(!b)return;filter=b.dataset.f;open=-1;render()});
 $('lk').addEventListener('change',function(e){S.link=e.target.checked;save();render()});
-var VOK=false;
-fetch('Thank_You_Card_Phone.mp4',{method:'HEAD'}).then(function(r){if(r.ok){VOK=true;render()}}).catch(function(){});
+var VOK=!!(window.MediaRecorder&&navigator.canShare&&HTMLCanvasElement.prototype.captureStream);
+var VIMG=null,READY=null;
+function vImgs(){
+ if(VIMG)return VIMG;
+ function ld(s){return new Promise(function(res){var i=new Image();i.onload=function(){res(i)};i.onerror=function(){res(null)};i.src=s})}
+ VIMG=Promise.all([ld('photo.jpg'),ld('petals.png')]).then(function(a){return{photo:a[0],petals:a[1]}});
+ return VIMG;
+}
+function vWrap(c,text,maxW){
+ var out=[],paras=String(text).split(/\n/);
+ paras.forEach(function(p){
+  var words=p.split(/\s+/).filter(Boolean),line='';
+  if(!words.length){out.push('');return}
+  words.forEach(function(w){var t=line?line+' '+w:w;if(c.measureText(t).width>maxW&&line){out.push(line);line=w}else line=t});
+  out.push(line);
+ });
+ return out;
+}
+function vLayout(c,msg){
+ var body=String(msg).replace(/\s*With love,?\s*Curtis\s*&\s*Shantell\.?\s*$/i,'').trim();
+ var f=44,lines,lh;
+ for(;f>=22;f-=2){c.font='italic '+f+'px Georgia,"Times New Roman",serif';c.font=f+'px Georgia,"Times New Roman",serif';lines=vWrap(c,body,560);lh=Math.round(f*1.4);if(lines.length*lh<=300)break}
+ var textH=lines.length*lh,top=235,bottom=1000;
+ var ph=Math.max(300,Math.min(640,bottom-top-textH-50));
+ return{body:body,f:f,lines:lines,lh:lh,textH:textH,ph:ph,top:top,msgY:top+ph+40};
+}
+function vPetals(){
+ var s=7,r=function(){s=(s*9301+49297)%233280;return s/233280},cols=['#B5502C','#C97A3D','#C9A24B','#F5EFE6','#8E3A1D'],a=[];
+ for(var i=0;i<18;i++)a.push({x:r()*720,dx:r()*160-80,rot:r()*720-360,d:r()*5,dur:5+r()*5,sc:.6+r()*.9,c:cols[i%5]});
+ return a;
+}
+function vDraw(c,t,L,im,P){
+ var ez=function(x){x=Math.max(0,Math.min(1,x));return 1-Math.pow(1-x,3)};
+ var G='#C9A24B',W=720,H=1280;
+ c.setTransform(1,0,0,1,0,0);c.globalAlpha=1;c.fillStyle='#B5502C';c.fillRect(0,0,W,H);
+ c.strokeStyle=G;c.lineWidth=2;c.strokeRect(20,20,680,1240);c.strokeRect(30,30,660,1220);
+ function strip(y){
+  c.save();c.beginPath();c.rect(32,y,656,64);c.clip();
+  if(im.petals){var iw=im.petals.width,ih=im.petals.height,s=Math.max(656/iw,64/ih);c.drawImage(im.petals,32+(656-iw*s)/2,y+(64-ih*s)/2,iw*s,ih*s)}
+  c.restore();c.fillStyle=G;c.fillRect(32,y===32?96:y-3,656,3);
+ }
+ var a0=ez(t/.9);c.globalAlpha=a0;strip(32);strip(1184);
+ function rise(d,dur,fn){var a=ez((t-d)/dur);if(a<=0)return;c.save();c.globalAlpha=a;c.translate(0,(1-a)*22);fn();c.restore()}
+ c.textAlign='center';c.textBaseline='alphabetic';
+ rise(.3,.8,function(){c.fillStyle='#FFFFFF';c.font='bold 22px Georgia,"Times New Roman",serif';if('letterSpacing' in c)c.letterSpacing='6px';c.fillText('WITH GRATITUDE',360+3,146);if('letterSpacing' in c)c.letterSpacing='0px'});
+ rise(.5,1,function(){c.fillStyle='#FFF6E6';c.font='italic 68px Georgia,"Times New Roman",serif';c.fillText('Thank You',360,215)});
+ var pa=ez((t-.9)/1.1);
+ if(pa>0){
+  var pw=540,px=(W-pw)/2,py=L.top+14,sc=.92+.08*pa;
+  c.save();c.globalAlpha=pa;c.translate(360,py+L.ph/2);c.scale(sc,sc);c.translate(-360,-(py+L.ph/2));
+  c.fillStyle='#F5EFE6';c.fillRect(px,py,pw,L.ph);
+  c.save();c.beginPath();c.rect(px,py,pw,L.ph);c.clip();
+  if(im.photo){var iw=im.photo.width,ih=im.photo.height,s=Math.max(pw/iw,L.ph/ih),dw=iw*s,dh=ih*s;c.drawImage(im.photo,px+(pw-dw)/2,py-(dh-L.ph)*.22,dw,dh)}
+  c.restore();c.strokeStyle=G;c.lineWidth=6;c.strokeRect(px,py,pw,L.ph);c.restore();
+ }
+ rise(1.5,1,function(){
+  c.fillStyle='#FFFFFF';c.font=L.f+'px Georgia,"Times New Roman",serif';c.shadowColor='rgba(60,20,5,.6)';c.shadowBlur=4;c.shadowOffsetY=1;
+  var y=L.msgY+L.f;L.lines.forEach(function(ln){c.fillText(ln,360,y);y+=L.lh});c.shadowBlur=0;c.shadowOffsetY=0;
+ });
+ rise(2,1,function(){
+  var sh=.5+.5*Math.sin(Math.max(0,t-3)*Math.PI/2);c.fillStyle=sh>.5?'#FFF3CF':'#FFE7A8';
+  c.font='italic 46px Georgia,"Times New Roman",serif';c.fillText('With love,',360,1066);c.fillText('Curtis & Shantell',360,1120);
+ });
+ rise(2.4,1,function(){c.fillStyle='#FFFFFF';c.font='bold 22px Georgia,"Times New Roman",serif';if('letterSpacing' in c)c.letterSpacing='3px';c.fillText('NOVEMBER 8, 2026 \u2022 ATLANTA',360+1,1164);if('letterSpacing' in c)c.letterSpacing='0px'});
+ c.globalAlpha=1;
+ P.forEach(function(p){
+  var u=((t-p.d)%p.dur+p.dur)%p.dur/p.dur;if(t<p.d)return;
+  var o=u<.1?u/.1*.9:.9*(1-Math.max(0,(u-.8)/.2));
+  c.save();c.globalAlpha=Math.max(0,o);c.translate(p.x+p.dx*u,-60+u*1400);c.rotate(p.rot*u*Math.PI/180);c.scale(p.sc,p.sc);
+  c.fillStyle=p.c;c.beginPath();c.ellipse(0,0,8,10,0,0,Math.PI*2);c.fill();c.restore();
+ });
+}
+function vMake(msg,onprog){
+ return vImgs().then(function(im){
+  var cv=document.createElement('canvas');cv.width=720;cv.height=1280;cv.style.cssText='position:fixed;left:-9999px;top:0';document.body.appendChild(cv);
+  var c=cv.getContext('2d'),L=vLayout(c,msg),P=vPetals();
+  var types=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'],mt='';
+  for(var i=0;i<types.length;i++){if(MediaRecorder.isTypeSupported(types[i])){mt=types[i];break}}
+  var stream=cv.captureStream(30),rec=new MediaRecorder(stream,mt?{mimeType:mt,videoBitsPerSecond:3000000}:{videoBitsPerSecond:3000000}),chunks=[];
+  var DUR=7500;
+  return new Promise(function(res,rej){
+   rec.ondataavailable=function(e){if(e.data&&e.data.size)chunks.push(e.data)};
+   rec.onerror=function(e){document.body.removeChild(cv);rej(e.error||e)};
+   rec.onstop=function(){document.body.removeChild(cv);var type=(rec.mimeType||mt||'video/webm').split(';')[0];res(new Blob(chunks,{type:type}))};
+   var t0=performance.now();vDraw(c,0,L,im,P);rec.start(250);
+   (function tick(){var t=performance.now()-t0;vDraw(c,Math.min(t,DUR)/1000,L,im,P);if(onprog)onprog(Math.min(1,t/DUR));if(t<DUR+300)requestAnimationFrame(tick);else rec.stop()})();
+  });
+ });
+}
 function shareVideo(g){
- fb('Loading the video...');
- fetch('Thank_You_Card_Phone.mp4').then(function(r){return r.blob()}).then(function(b){
-  var f=new File([b],'Thank_You_Curtis_and_Shantell.mp4',{type:'video/mp4'});
-  if(!navigator.canShare({files:[f]})){fb('This phone cannot share the video from here. Use Open in Messages and attach it.');return}
-  return navigator.share({files:[f],text:finalText(g)}).then(function(){fb('Pick Messages, then choose '+g.party+'. Tap I sent it when done.')})
- }).catch(function(e){if(e&&e.name==='AbortError'){fb('')}else{fb('Could not open sharing. Use Open in Messages and attach the video.')}})
+ var msg=finalText(g),key=g.id+'|'+msg;
+ if(READY&&READY.key===key){
+  var f=READY.file;
+  if(!navigator.canShare({files:[f]})){fb('This phone cannot share the video from here.');return}
+  navigator.share({files:[f]}).then(function(){fb('Pick Messages, then choose '+g.party+'. Tap I sent it when done.')}).catch(function(e){if(!e||e.name!=='AbortError')fb('Could not open sharing. Try again.')});
+  return;
+ }
+ fb('Making the video for '+g.party+' (8 seconds). Keep this screen open.');
+ vMake(msg,function(p){var b=document.querySelector('[data-act=video]');if(b)b.textContent='Making video '+Math.round(p*100)+'%'}).then(function(blob){
+  var ext=blob.type==='video/mp4'?'mp4':'webm';
+  READY={key:key,file:new File([blob],'Thank_You_Curtis_and_Shantell.'+ext,{type:blob.type})};
+  var b=document.querySelector('[data-act=video]');if(b)b.textContent='Share the video now';
+  fb('Video ready. Tap Share the video now.');
+ }).catch(function(){fb('Could not make the video on this phone.')});
 }
 var armed=false;
 $('reset').addEventListener('click',function(){
